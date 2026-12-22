@@ -13,8 +13,10 @@
   .layout { display: flex; gap: 32px; flex-wrap: wrap; align-items: flex-start; }
   .panel { background: #1d2027; border: 1px solid #2d3340; border-radius: 14px; padding: 20px; min-width: 280px; }
   .label { font-size: 13px; color: #aab3c2; margin-bottom: 8px; display: block; }
-  .upload-btn { display: inline-block; background: #4da3ff; color: #fff; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-family: inherit; font-size: 14px; font-weight: 600; border: none; }
+  .upload-btn { display: inline-block; background: #4da3ff; color: #fff; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-family: inherit; font-size: 14px; font-weight: 600; border: none; text-decoration: none; text-align: center; }
   .upload-btn:hover { background: #3b8fe8; }
+  .upload-btn.secondary { background: #2a2f3a; color: #d7deea; border: 1px solid #3a4252; }
+  .upload-btn.secondary:hover { background: #343b49; }
   input[type=file] { display: none; }
   .settings { margin-top: 20px; }
   .settings h2 { font-size: 15px; margin: 0 0 12px; color: #d7deea; font-weight: 600; }
@@ -26,22 +28,42 @@
   .pct { display: inline-block; min-width: 42px; font-size: 14px; color: #fff; margin-left: 8px; }
   #viewerWrap { width: 300px; height: 400px; border-radius: 10px; overflow: hidden; background: #111318; }
   canvas#skinCanvas { display: none; }
+  .drop-zone { margin-top: 14px; padding: 18px 14px; border: 2px dashed #3a4252; border-radius: 10px; background: #181b22; color: #aab3c2; font-size: 13px; text-align: center; transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease; }
+  .drop-zone strong { color: #d7deea; }
+  .drop-zone.dragover { border-color: #4da3ff; background: #1a2433; color: #d7eaff; transform: scale(1.01); box-shadow: 0 0 0 3px rgba(77,163,255,0.15); }
+  .drop-zone.dragover strong { color: #ffffff; }
+  .status-msg { margin-top: 10px; min-height: 18px; font-size: 12px; color: #8fb3ff; }
+  .status-msg.error { color: #ff8f8f; }
+  .username-wrap { margin-top: 14px; padding-top: 14px; border-top: 1px solid #2d3340; }
+  .text-input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #3a4252; background: #14171d; color: #eee; font-family: inherit; font-size: 14px; outline: none; }
+  .text-input:focus { border-color: #4da3ff; box-shadow: 0 0 0 3px rgba(77,163,255,0.12); }
+  .username-hint { margin-top: 6px; font-size: 11px; color: #7f8896; }
 </style>
 </head>
 <body>
   <h1>The Skepifier</h1>
 
   <div class="layout">
-    <div class="panel">
+    <div class="panel" id="dropPanel">
       <label class="upload-btn">
         Upload Skin
         <input type="file" id="fileInput" accept="image/png">
       </label>
 
+      <div class="drop-zone" id="dropZone">
+        <strong>Drag &amp; drop a skin file here</strong>
+      </div>
+      <div class="status-msg" id="statusMsg"></div>
+
+      <div class="username-wrap">
+        <div class="label" style="margin-bottom:8px; font-size:12px; color:#aab3c2; text-align:center;">OR</div>
+        <label class="label" for="usernameInput">Minecraft Username</label>
+        <input type="text" id="usernameInput" class="text-input" placeholder="Type a username..." autocomplete="off" spellcheck="false">
+        <div class="username-hint">Type a players name to Skepify their skin</div>
+      </div>
+
       <div class="settings">
         <h2>Settings</h2>
-        <label class="option"><input type="radio" name="whiteMode" value="none"> No White</label>
-        <label class="option"><input type="radio" name="whiteMode" value="whiten" checked> White</label>
 
         <div class="whiten-control show" id="whitenControl">
           <span class="label" style="margin-bottom:6px;">White amount</span>
@@ -58,6 +80,7 @@
         <canvas id="skin_container"></canvas>
       </div>
       <button id="downloadBtn" class="upload-btn" style="margin-top:14px;width:100%;" disabled>Download</button>
+      <a id="mcProfileBtn" class="upload-btn secondary" style="margin-top:10px;width:100%;display:inline-block;" href="https://www.minecraft.net/en-us/msaprofile/mygames/editskin" target="_blank" rel="noopener noreferrer">Open Minecraft.net Skin Change</a>
     </div>
   </div>
 
@@ -83,6 +106,19 @@
     let viewer = null;
     let uploadedName = 'skin';
 
+    const statusMsg = document.getElementById('statusMsg');
+    const dropZone = document.getElementById('dropZone');
+    const dropPanel = document.getElementById('dropPanel');
+
+    function setStatus(message, isError = false) {
+      statusMsg.textContent = message || '';
+      statusMsg.classList.toggle('error', !!isError);
+    }
+
+    function isValidSkinSize(w, h) {
+      return (w === 64 && h === 64) || (w === 128 && h === 128);
+    }
+
     function isRed(r,g,b,a) {
       if (a === 0) return false;
       return r >= 60 && r > g * 1.25 && r > b * 1.25;
@@ -97,8 +133,7 @@
     }
 
     function getWhiteMode() {
-      const el = document.querySelector('input[name="whiteMode"]:checked');
-      return el ? el.value : 'whiten';
+      return 'whiten';
     }
 
     function isArmRegion(x, y) {
@@ -276,25 +311,49 @@
       a.click();
     });
 
-    fileInput.addEventListener('change', async (e) => {
-      const file = e.target.files[0];
+    async function handleSkinFile(file) {
       if (!file) return;
-      uploadedName = file.name.replace(/\.[^.]+$/, '') || 'skin';
+      const name = file.name || 'skin.png';
+      const isPngType = file.type === 'image/png';
+      const isPngName = /\.png$/i.test(name);
+      if (!isPngType && !isPngName) {
+        setStatus('Please use a PNG skin file.', true);
+        return;
+      }
+
       const url = URL.createObjectURL(file);
       try {
         const img = await loadImage(url);
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+
+        if (w > 128 || h > 128) {
+          setStatus('That image is too big to be a Minecraft skin. Max size is 128x128.', true);
+          return;
+        }
+        if (!isValidSkinSize(w, h)) {
+          setStatus('Invalid skin size (' + w + 'x' + h + '). Use a 64x64 or 128x128 Minecraft skin PNG.', true);
+          return;
+        }
+
         targetImg = img;
+        uploadedName = name.replace(/\.[^.]+$/, '') || 'skin';
+        setStatus('Loaded ' + name);
         renderOutput();
+      } catch (err) {
+        console.error(err);
+        setStatus('Could not load that image file.', true);
       } finally {
         URL.revokeObjectURL(url);
       }
-    });
+    }
 
-    document.querySelectorAll('input[name="whiteMode"]').forEach(r => {
-      r.addEventListener('change', () => {
-        whitenControl.classList.toggle('show', getWhiteMode() === 'whiten');
-        renderOutput();
-      });
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      await handleSkinFile(file);
+      // allow re-selecting the same file
+      fileInput.value = '';
     });
 
     whitenAmount.addEventListener('input', () => {
@@ -304,6 +363,110 @@
 
     document.getElementById('removeOuter').addEventListener('change', () => {
       renderOutput();
+    });
+
+    // Minecraft username lookup (fetch skin on each character)
+    const usernameInput = document.getElementById('usernameInput');
+    let usernameRequestId = 0;
+
+    async function loadSkinFromUsername(rawName) {
+      const name = rawName.trim();
+      const requestId = ++usernameRequestId;
+
+      if (!name) {
+        setStatus('');
+        return;
+      }
+
+      // Basic Minecraft username guard (letters, numbers, underscore, 1-16 chars)
+      if (!/^[A-Za-z0-9_]{1,16}$/.test(name)) {
+        setStatus('No Minecraft account found for "' + name + '".', true);
+        return;
+      }
+
+      setStatus('Looking up "' + name + '"...');
+
+      try {
+        const res = await fetch('https://playerdb.co/api/player/minecraft/' + encodeURIComponent(name));
+        const data = await res.json().catch(() => null);
+
+        if (requestId !== usernameRequestId) return; // stale
+
+        if (!res.ok || !data || !data.data || !data.data.player || !data.data.player.id) {
+          setStatus('No Minecraft account found for "' + name + '".', true);
+          return;
+        }
+
+        const player = data.data.player;
+        const id = player.id;
+        const displayName = player.username || name;
+        const skinUrl = 'https://mc-heads.net/skin/' + encodeURIComponent(id);
+
+        const img = await loadImage(skinUrl);
+        if (requestId !== usernameRequestId) return; // stale
+
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (w > 128 || h > 128 || !isValidSkinSize(w, h)) {
+          setStatus('Found "' + displayName + '" but the skin size is not supported.', true);
+          return;
+        }
+
+        targetImg = img;
+        uploadedName = displayName;
+        setStatus('Loaded ' + displayName);
+        renderOutput();
+      } catch (err) {
+        if (requestId !== usernameRequestId) return;
+        console.error(err);
+        setStatus('Could not grab skin for "' + name + '".', true);
+      }
+    }
+
+    usernameInput.addEventListener('input', () => {
+      loadSkinFromUsername(usernameInput.value);
+    });
+
+    // Drag and drop support
+    let dragDepth = 0;
+
+    function showDragState(active) {
+      dropZone.classList.toggle('dragover', active);
+      dropZone.querySelector('strong').textContent = active ? 'Drop skin file to load it' : 'Drag & drop a skin file here';
+    }
+
+    function hasFiles(e) {
+      return Array.from(e.dataTransfer?.types || []).includes('Files');
+    }
+
+    window.addEventListener('dragenter', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth++;
+      showDragState(true);
+    });
+
+    window.addEventListener('dragover', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      showDragState(true);
+    });
+
+    window.addEventListener('dragleave', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) showDragState(false);
+    });
+
+    window.addEventListener('drop', async (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth = 0;
+      showDragState(false);
+      const file = e.dataTransfer?.files?.[0];
+      if (file) await handleSkinFile(file);
     });
 
     init();
