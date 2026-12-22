@@ -79,6 +79,7 @@
     let templateImgData = null;
     let targetImg = null; // Image object
     let viewer = null;
+    let uploadedName = 'skin';
 
     function isRed(r,g,b,a) {
       if (a === 0) return false;
@@ -224,7 +225,7 @@
     const downloadBtn = document.getElementById('downloadBtn');
     downloadBtn.addEventListener('click', () => {
       const a = document.createElement('a');
-      a.download = 'skin-result.png';
+      a.download = 'skepified_' + uploadedName + '.png';
       a.href = skinCanvas.toDataURL('image/png');
       a.click();
     });
@@ -232,6 +233,7 @@
     fileInput.addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
+      uploadedName = file.name.replace(/\.[^.]+$/, '') || 'skin';
       const url = URL.createObjectURL(file);
       try {
         const img = await loadImage(url);
