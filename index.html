@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Skepifier</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: 'Poppins', sans-serif; background: #14161a; color: #eee; margin: 0; padding: 32px; }
+  h1 { margin: 0 0 24px; font-size: 36px; color: #4da3ff; font-weight: 700; letter-spacing: 0.5px; }
+  .layout { display: flex; gap: 32px; flex-wrap: wrap; align-items: flex-start; }
+  .panel { background: #1d2027; border: 1px solid #2d3340; border-radius: 14px; padding: 20px; min-width: 280px; }
+  .label { font-size: 13px; color: #aab3c2; margin-bottom: 8px; display: block; }
+  .upload-btn { display: inline-block; background: #4da3ff; color: #fff; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-family: inherit; font-size: 14px; font-weight: 600; border: none; }
+  .upload-btn:hover { background: #3b8fe8; }
+  input[type=file] { display: none; }
+  .settings { margin-top: 20px; }
+  .settings h2 { font-size: 15px; margin: 0 0 12px; color: #d7deea; font-weight: 600; }
+  .option { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 14px; color: #d7deea; cursor: pointer; }
+  .option input[type=radio] { accent-color: #4da3ff; cursor: pointer; }
+  .whiten-control { margin-top: 10px; padding-left: 28px; display: none; }
+  .whiten-control.show { display: block; }
+  .whiten-control input[type=range] { width: 180px; vertical-align: middle; }
+  .pct { display: inline-block; min-width: 42px; font-size: 14px; color: #fff; margin-left: 8px; }
+  #viewerWrap { width: 300px; height: 400px; border-radius: 10px; overflow: hidden; background: #111318; }
+  canvas#skinCanvas { display: none; }
+</style>
+</head>
+<body>
+  <h1>The Skepifier</h1>
+
+  <div class="layout">
+    <div class="panel">
+      <label class="upload-btn">
+        Upload Skin
+        <input type="file" id="fileInput" accept="image/png">
+      </label>
+
+      <div class="settings">
+        <h2>Settings</h2>
+        <label class="option"><input type="radio" name="whiteMode" value="none"> No White</label>
+        <label class="option"><input type="radio" name="whiteMode" value="whiten" checked> White</label>
+
+        <div class="whiten-control show" id="whitenControl">
+          <span class="label" style="margin-bottom:6px;">White amount</span>
+          <input type="range" id="whitenAmount" min="0" max="100" value="50">
+          <span class="pct" id="pctLabel">50%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div id="viewerWrap">
+        <canvas id="skin_container"></canvas>
+      </div>
+      <button id="downloadBtn" class="upload-btn" style="margin-top:14px;width:100%;" disabled>Download</button>
+    </div>
+  </div>
+
+  <canvas id="skinCanvas" width="64" height="64"></canvas>
+
+  <script src="https://unpkg.com/skinview3d@3.4.1/bundles/skinview3d.bundle.js"></script>
+  <script>
+    const TEMPLATE_B64 = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAGHaVRYdFhNTDpjb20uYWRvYmUueG1wAAAAAAA8P3hwYWNrZXQgYmVnaW49J++7vycgaWQ9J1c1TTBNcENlaGlIenJlU3pOVGN6a2M5ZCc/Pg0KPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyI+PHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj48cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0idXVpZDpmYWY1YmRkNS1iYTNkLTExZGEtYWQzMS1kMzNkNzUxODJmMWIiIHhtbG5zOnRpZmY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vdGlmZi8xLjAvIj48dGlmZjpPcmllbnRhdGlvbj4xPC90aWZmOk9yaWVudGF0aW9uPjwvcmRmOkRlc2NyaXB0aW9uPjwvcmRmOlJERj48L3g6eG1wbWV0YT4NCjw/eHBhY2tldCBlbmQ9J3cnPz4slJgLAAAB80lEQVR4Xu2asXLCMBBE13TOD5A2aWAo+Qf4aPIjZiZD2qRNAaVTySPvnHWyFWGw7s2kuN0zyDuxZGFXUKibU8vaGG7bY8XaI6EOrm5O7XVzAAC84qvn/Z4/e7XEowewYmEIPvmlEBXAUk8esQEsmckBfOONpadkUgBLOXnErgKsjeHRV4Eq9QRTmTugKmadz+nPHUA3B/DgmNz+XKwQMbjc/pyoq8Bte2SpI+Q9C4MBuKWubk4AgJ/qvffnexLaUqn590IMQBrcur0AANr9Du1+x3YP6Xgfzb8ntgyysG4vvUB4y6sNODXQ1M/XjmfES6AkLAAWSmP2STA32pzQ2wu8nD8A797d1Uysz3eAPKE6tH7+Pq4Z39cCGNwLcO0T8hwxPT5av+9rvYjswdBegGuJUE/Ik9D6JV/SHCGPKX4StABYKA0LgIXS6ALwt6jadlXzJcYew/1jxofIHrgApGZJ89F8nzG9EPq5HtIcIY8p/lbYMAzDMAzDMAzDMIzy+PcfC3K/X6AdPxb7UZSF0ig+gOTrSbtmc5M6J2T5D7huDt0z+piaYV+rU8gSgPR4mjWuGe19AEmbQpYAoJwA14zkhz4vhWwBPAsWAAulYQGwUBrZAuBH1FrNaO8DSNoUsgTAg9NqRvK1QKaSdBuJBdwK/wGChOS0cMCZDwAAAABJRU5ErkJggg==";
+
+    const fileInput = document.getElementById('fileInput');
+    const whitenControl = document.getElementById('whitenControl');
+    const whitenAmount = document.getElementById('whitenAmount');
+    const pctLabel = document.getElementById('pctLabel');
+    const skinCanvas = document.getElementById('skinCanvas');
+    const ctx = skinCanvas.getContext('2d', { willReadFrequently: true });
+
+    let templateImgData = null;
+    let targetImg = null; // Image object
+    let viewer = null;
+
+    function isRed(r,g,b,a) {
+      if (a === 0) return false;
+      return r >= 60 && r > g * 1.25 && r > b * 1.25;
+    }
+    function isBlack(r,g,b,a) {
+      if (a === 0) return false;
+      return r <= 60 && g <= 60 && b <= 60;
+    }
+    function isWhite(r,g,b,a) {
+      if (a === 0) return false;
+      return r >= 200 && g >= 200 && b >= 200;
+    }
+
+    function getWhiteMode() {
+      const el = document.querySelector('input[name="whiteMode"]:checked');
+      return el ? el.value : 'whiten';
+    }
+
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    }
+
+    function renderOutput() {
+      if (!templateImgData || !targetImg) return;
+
+      const w = skinCanvas.width;
+      const h = skinCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(targetImg, 0, 0, w, h);
+
+      const out = ctx.getImageData(0, 0, w, h);
+      const t = templateImgData.data;
+      const mode = getWhiteMode();
+      const pct = parseInt(whitenAmount.value, 10) / 100;
+
+      for (let i = 0; i < t.length; i += 4) {
+        const r = t[i], g = t[i+1], b = t[i+2], a = t[i+3];
+        if (a === 0) continue;
+
+        if (isRed(r,g,b,a) || isBlack(r,g,b,a)) {
+          out.data[i] = r;
+          out.data[i+1] = g;
+          out.data[i+2] = b;
+          out.data[i+3] = a;
+        } else if (isWhite(r,g,b,a)) {
+          if (mode === 'whiten') {
+            // lighten existing target pixel toward white by pct
+            out.data[i]   = Math.round(out.data[i]   + (255 - out.data[i])   * pct);
+            out.data[i+1] = Math.round(out.data[i+1] + (255 - out.data[i+1]) * pct);
+            out.data[i+2] = Math.round(out.data[i+2] + (255 - out.data[i+2]) * pct);
+            // keep original alpha of target pixel
+          }
+          // 'none' -> do nothing
+        }
+      }
+
+      ctx.putImageData(out, 0, 0);
+      updateViewer();
+    }
+
+    function updateViewer() {
+      const dataUrl = skinCanvas.toDataURL('image/png');
+      if (!viewer) {
+        viewer = new skinview3d.SkinViewer({
+          canvas: document.getElementById('skin_container'),
+          width: 300,
+          height: 400,
+          skin: dataUrl
+        });
+        viewer.autoRotate = true;
+        viewer.autoRotateSpeed = 0.8;
+        viewer.zoom = 0.9;
+        viewer.controls.enableRotate = true;
+        viewer.controls.enableZoom = true;
+        viewer.controls.enablePan = false;
+      } else {
+        viewer.loadSkin(dataUrl);
+      }
+      document.getElementById('downloadBtn').disabled = false;
+    }
+
+    async function init() {
+      const templateImg = await loadImage('data:image/png;base64,' + TEMPLATE_B64);
+      skinCanvas.width = templateImg.width;
+      skinCanvas.height = templateImg.height;
+
+      // Extract template pixel data
+      const tCanvas = document.createElement('canvas');
+      tCanvas.width = templateImg.width;
+      tCanvas.height = templateImg.height;
+      const tctx = tCanvas.getContext('2d', { willReadFrequently: true });
+      tctx.drawImage(templateImg, 0, 0);
+      templateImgData = tctx.getImageData(0, 0, tCanvas.width, tCanvas.height);
+
+      // Default: show template as initial preview until upload
+      ctx.drawImage(templateImg, 0, 0);
+      targetImg = templateImg; // so whiten/full/none preview works before upload
+      renderOutput();
+    }
+
+    const downloadBtn = document.getElementById('downloadBtn');
+    downloadBtn.addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.download = 'skin-result.png';
+      a.href = skinCanvas.toDataURL('image/png');
+      a.click();
+    });
+
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await loadImage(url);
+        targetImg = img;
+        renderOutput();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    });
+
+    document.querySelectorAll('input[name="whiteMode"]').forEach(r => {
+      r.addEventListener('change', () => {
+        whitenControl.classList.toggle('show', getWhiteMode() === 'whiten');
+        renderOutput();
+      });
+    });
+
+    whitenAmount.addEventListener('input', () => {
+      pctLabel.textContent = whitenAmount.value + '%';
+      renderOutput();
+    });
+
+    init();
+  </script>
+</body>
+</html>
