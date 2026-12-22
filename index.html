@@ -47,6 +47,8 @@
           <input type="range" id="whitenAmount" min="0" max="100" value="50">
           <span class="pct" id="pctLabel">50%</span>
         </div>
+
+        <label class="option" style="margin-top:14px;"><input type="checkbox" id="removeOuter"> Remove outer layer</label>
       </div>
     </div>
 
@@ -93,6 +95,29 @@
       return el ? el.value : 'whiten';
     }
 
+    function clearOuterLayer(imageData, w, h) {
+      if (w < 64 || h < 64) return; // old 64x32 skins have no outer layer
+      const regions = [
+        [32, 0, 32, 16], // hat
+        [16, 32, 24, 16], // jacket
+        [40, 32, 16, 16], // right arm overlay
+        [0, 32, 16, 16],  // right leg overlay
+        [0, 48, 16, 16],  // left leg overlay
+        [48, 48, 16, 16]  // left arm overlay
+      ];
+      for (const [rx, ry, rw, rh] of regions) {
+        for (let y = ry; y < ry + rh; y++) {
+          for (let x = rx; x < rx + rw; x++) {
+            const i = (y * w + x) * 4;
+            imageData.data[i] = 0;
+            imageData.data[i+1] = 0;
+            imageData.data[i+2] = 0;
+            imageData.data[i+3] = 0;
+          }
+        }
+      }
+    }
+
     function loadImage(src) {
       return new Promise((resolve, reject) => {
         const img = new Image();
@@ -136,6 +161,10 @@
           }
           // 'none' -> do nothing
         }
+      }
+
+      if (document.getElementById('removeOuter').checked) {
+        clearOuterLayer(out, w, h);
       }
 
       ctx.putImageData(out, 0, 0);
@@ -212,6 +241,10 @@
 
     whitenAmount.addEventListener('input', () => {
       pctLabel.textContent = whitenAmount.value + '%';
+      renderOutput();
+    });
+
+    document.getElementById('removeOuter').addEventListener('change', () => {
       renderOutput();
     });
 
