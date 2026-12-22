@@ -62,11 +62,13 @@
   </div>
 
   <p style="margin-top:24px;font-size:12px;color:#7f8896;">Input a skin file, select your desired skin settings, then download. That's it.</p>
+  <p style="margin-top:6px;font-size:12px;color:#ff8f8f;">Try not to use a slim skin, it can look a bit weird. It still works, but the L shapes on the front of the arms get squished into lines.</p>
 
   <canvas id="skinCanvas" width="64" height="64"></canvas>
 
   <script src="https://unpkg.com/skinview3d@3.4.1/bundles/skinview3d.bundle.js"></script>
   <script>
+    const SLIM_ARM_WHITES = [[48, 18], [41, 21], [42, 21], [45, 21], [52, 21], [41, 22], [52, 22], [42, 29], [45, 29], [41, 30], [42, 30], [45, 30], [52, 30], [40, 49], [37, 53], [40, 53], [41, 53], [44, 53], [37, 54], [41, 54], [40, 61], [44, 61], [37, 62], [40, 62], [41, 62], [44, 62]];
     const TEMPLATE_B64 = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAGHaVRYdFhNTDpjb20uYWRvYmUueG1wAAAAAAA8P3hwYWNrZXQgYmVnaW49J++7vycgaWQ9J1c1TTBNcENlaGlIenJlU3pOVGN6a2M5ZCc/Pg0KPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyI+PHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj48cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0idXVpZDpmYWY1YmRkNS1iYTNkLTExZGEtYWQzMS1kMzNkNzUxODJmMWIiIHhtbG5zOnRpZmY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vdGlmZi8xLjAvIj48dGlmZjpPcmllbnRhdGlvbj4xPC90aWZmOk9yaWVudGF0aW9uPjwvcmRmOkRlc2NyaXB0aW9uPjwvcmRmOlJERj48L3g6eG1wbWV0YT4NCjw/eHBhY2tldCBlbmQ9J3cnPz4slJgLAAAB80lEQVR4Xu2asXLCMBBE13TOD5A2aWAo+Qf4aPIjZiZD2qRNAaVTySPvnHWyFWGw7s2kuN0zyDuxZGFXUKibU8vaGG7bY8XaI6EOrm5O7XVzAAC84qvn/Z4/e7XEowewYmEIPvmlEBXAUk8esQEsmckBfOONpadkUgBLOXnErgKsjeHRV4Eq9QRTmTugKmadz+nPHUA3B/DgmNz+XKwQMbjc/pyoq8Bte2SpI+Q9C4MBuKWubk4AgJ/qvffnexLaUqn590IMQBrcur0AANr9Du1+x3YP6Xgfzb8ntgyysG4vvUB4y6sNODXQ1M/XjmfES6AkLAAWSmP2STA32pzQ2wu8nD8A797d1Uysz3eAPKE6tH7+Pq4Z39cCGNwLcO0T8hwxPT5av+9rvYjswdBegGuJUE/Ik9D6JV/SHCGPKX4StABYKA0LgIXS6ALwt6jadlXzJcYew/1jxofIHrgApGZJ89F8nzG9EPq5HtIcIY8p/lbYMAzDMAzDMAzDMIzy+PcfC3K/X6AdPxb7UZSF0ig+gOTrSbtmc5M6J2T5D7huDt0z+piaYV+rU8gSgPR4mjWuGe19AEmbQpYAoJwA14zkhz4vhWwBPAsWAAulYQGwUBrZAuBH1FrNaO8DSNoUsgTAg9NqRvK1QKaSdBuJBdwK/wGChOS0cMCZDwAAAABJRU5ErkJggg==";
 
     const fileInput = document.getElementById('fileInput');
@@ -97,6 +99,24 @@
     function getWhiteMode() {
       const el = document.querySelector('input[name="whiteMode"]:checked');
       return el ? el.value : 'whiten';
+    }
+
+    function isArmRegion(x, y) {
+      const regions = [
+        [40,16,16,16], // right arm
+        [40,32,16,16], // right arm overlay
+        [32,48,16,16], // left arm
+        [48,48,16,16]  // left arm overlay
+      ];
+      return regions.some(([rx,ry,rw,rh]) => x >= rx && x < rx+rw && y >= ry && y < ry+rh);
+    }
+
+    function detectSlim(imgData, w, h) {
+      if (w !== 64 || h !== 64) return false;
+      // Classic skins use the full 4px arm width; slim skins leave the outer edge transparent.
+      // Check a few pixels on the right edge of the right arm.
+      const checks = [[54,20],[54,21],[54,22],[54,23],[54,24],[54,25],[54,26],[54,27],[54,28],[54,29],[54,30],[54,31]];
+      return checks.every(([x,y]) => imgData.data[(y * w + x) * 4 + 3] === 0);
     }
 
     function clearOuterLayer(imageData, w, h) {
@@ -145,10 +165,13 @@
       const t = templateImgData.data;
       const mode = getWhiteMode();
       const pct = parseInt(whitenAmount.value, 10) / 100;
+      const slim = detectSlim(out, w, h);
 
       for (let i = 0; i < t.length; i += 4) {
         const r = t[i], g = t[i+1], b = t[i+2], a = t[i+3];
         if (a === 0) continue;
+        const x = (i / 4) % w;
+        const y = Math.floor((i / 4) / w);
 
         if (isRed(r,g,b,a) || isBlack(r,g,b,a)) {
           out.data[i] = r;
@@ -156,6 +179,9 @@
           out.data[i+2] = b;
           out.data[i+3] = a;
         } else if (isWhite(r,g,b,a)) {
+          // For slim skins, skip template white in arm regions (use slim arm whites instead)
+          if (slim && isArmRegion(x, y)) continue;
+
           if (mode === 'whiten') {
             if (pct >= 1) {
               out.data[i] = 255;
@@ -171,6 +197,26 @@
             }
           }
           // 'none' -> do nothing
+        }
+      }
+
+      // Apply slim arm white pixels (only when slim skin detected and white mode is active)
+      if (slim && mode !== 'none') {
+        for (const [x, y] of SLIM_ARM_WHITES) {
+          const i = (y * w + x) * 4;
+          if (mode === 'whiten') {
+            if (pct >= 1) {
+              out.data[i] = 255;
+              out.data[i+1] = 255;
+              out.data[i+2] = 255;
+              out.data[i+3] = 255;
+            } else {
+              out.data[i]   = Math.round(out.data[i]   + (255 - out.data[i])   * pct);
+              out.data[i+1] = Math.round(out.data[i+1] + (255 - out.data[i+1]) * pct);
+              out.data[i+2] = Math.round(out.data[i+2] + (255 - out.data[i+2]) * pct);
+              // keep original alpha
+            }
+          }
         }
       }
 
