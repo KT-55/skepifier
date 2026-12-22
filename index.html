@@ -153,11 +153,18 @@
           out.data[i+3] = a;
         } else if (isWhite(r,g,b,a)) {
           if (mode === 'whiten') {
-            // lighten existing target pixel toward white by pct
-            out.data[i]   = Math.round(out.data[i]   + (255 - out.data[i])   * pct);
-            out.data[i+1] = Math.round(out.data[i+1] + (255 - out.data[i+1]) * pct);
-            out.data[i+2] = Math.round(out.data[i+2] + (255 - out.data[i+2]) * pct);
-            // keep original alpha of target pixel
+            if (pct >= 1) {
+              out.data[i] = 255;
+              out.data[i+1] = 255;
+              out.data[i+2] = 255;
+              out.data[i+3] = a;
+            } else {
+              // lighten existing target pixel toward white by pct
+              out.data[i]   = Math.round(out.data[i]   + (255 - out.data[i])   * pct);
+              out.data[i+1] = Math.round(out.data[i+1] + (255 - out.data[i+1]) * pct);
+              out.data[i+2] = Math.round(out.data[i+2] + (255 - out.data[i+2]) * pct);
+              // keep original alpha of target pixel
+            }
           }
           // 'none' -> do nothing
         }
